@@ -3,6 +3,8 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 import joblib
 import numpy as np
@@ -45,7 +47,7 @@ class ExplainOutput(BaseModel):
 app = FastAPI(
     title="SenSante API",
     description="Assistant pre-diagnostic medical pour le Senegal",
-    version="0.3.0"
+    version="0.4.0"
 )
 
 app.add_middleware(
@@ -67,11 +69,7 @@ print(f"Modele charge : {list(model.classes_)}")
 # --- Routes ---
 @app.get("/health")
 def health_check():
-    """Verification de l'etat de l'API."""
-    return {
-        "status": "ok",
-        "message": "SenSante API is running"
-    }
+    return {"status": "ok", "message": "SenSante API is running"}
 
 @app.post("/predict", response_model=DiagnosticOutput)
 def predict(patient: PatientInput):
@@ -119,20 +117,16 @@ def predict(patient: PatientInput):
     )
 
 # --- Groq ---
-# Charger les variables d'environnement
 load_dotenv()
 
-# Client Groq (charge au demarrage)
 groq_client = None
 groq_api_key = os.getenv("GROQ_API_KEY")
 if groq_api_key:
     groq_client = Groq(api_key=groq_api_key)
     print("Client Groq initialise.")
 else:
-    print("ATTENTION : GROQ_API_KEY non trouvee. "
-          "/explain sera desactive.")
+    print("ATTENTION : GROQ_API_KEY non trouvee. /explain sera desactive.")
 
-# --- System prompt ---
 SYSTEM_PROMPT = """Tu es un assistant medical senegalais.
 Tu recois un diagnostic et des donnees patient.
 Explique le resultat en francais simple,
@@ -148,8 +142,7 @@ def explain(data: ExplainInput):
     """Expliquer un diagnostic en francais avec un LLM."""
     if not groq_client:
         return ExplainOutput(
-            explication="Service d'explication indisponible. "
-                        "Cle API non configuree.",
+            explication="Service d'explication indisponible. Cle API non configuree.",
             modele_llm="aucun"
         )
 
@@ -177,3 +170,11 @@ def explain(data: ExplainInput):
         explication = f"Erreur lors de l'appel au LLM : {str(e)}"
 
     return ExplainOutput(explication=explication)
+
+# --- Frontend statique ---
+app.mount("/static", StaticFiles(directory="frontend"), name="static")
+
+@app.get("/")
+def serve_frontend():
+    """Servir la page d'accueil."""
+    return FileResponse("frontend/index.html")
