@@ -2,6 +2,7 @@
 # API FastAPI pour SenSante - Assistant pre-diagnostic medical
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import joblib
 import numpy as np
@@ -30,6 +31,14 @@ app = FastAPI(
     version="0.2.0"
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # --- Chargement du modele (une seule fois) ---
 print("Chargement du modele...")
 model = joblib.load("models/model.pkl")
@@ -49,7 +58,6 @@ def health_check():
 
 @app.post("/predict", response_model=DiagnosticOutput)
 def predict(patient: PatientInput):
-    # 1. Encoder les variables categoriques
     try:
         sexe_enc = le_sexe.transform([patient.sexe])[0]
     except ValueError:
@@ -65,7 +73,6 @@ def predict(patient: PatientInput):
             confiance="aucune",
             message=f"Region inconnue : {patient.region}")
 
-    # 2. Construire le vecteur de features
     features = np.array([[
         patient.age, sexe_enc, patient.temperature,
         patient.tension_sys, int(patient.toux),
@@ -73,16 +80,13 @@ def predict(patient: PatientInput):
         region_enc
     ]])
 
-    # 3. Predire
     diagnostic = model.predict(features)[0]
     proba_max = float(model.predict_proba(features)[0].max())
 
-    # 4. Niveau de confiance
     confiance = ("haute" if proba_max >= 0.7
                  else "moyenne" if proba_max >= 0.4
                  else "faible")
 
-    # 5. Message
     messages = {
         "palu": "Suspicion de paludisme. Consultez rapidement.",
         "grippe": "Suspicion de grippe. Repos et hydratation.",
@@ -90,7 +94,6 @@ def predict(patient: PatientInput):
         "sain": "Pas de pathologie detectee."
     }
 
-    # 6. Renvoyer le resultat
     return DiagnosticOutput(
         diagnostic=diagnostic,
         probabilite=round(proba_max, 2),
