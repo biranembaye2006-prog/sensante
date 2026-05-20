@@ -7,3 +7,5 @@ models/*.pkl
 Thumbs.db
 .vscode/
 .idea/
+# Cles API - NE JAMAIS COMMITTER
+.env
